@@ -47,6 +47,31 @@ log_probs = flow.log_prob(x)
 samples = flow.sample(sample_key, (1000, ))
 ```
 
+## Pytree example
+You can flatten structured parameters and samples into a single event axis while
+preserving structure at the API boundary:
+
+```python
+import jax.numpy as jnp
+import jax.random as jr
+
+from flowjax.bijections import Affine
+from flowjax.distributions import Normal
+from flowjax.pytree import make_pytree_bijection, make_pytree_distribution
+
+shape_pytree = {"mean": (2,), "std": (1,)}
+loc = {"mean": jnp.zeros(2), "std": jnp.ones(1)}
+scale = {"mean": jnp.ones(2), "std": jnp.full((1,), 2.0)}
+
+PytreeAffine = make_pytree_bijection(Affine, param_names=("loc", "scale"))
+affine = PytreeAffine(loc=loc, scale=scale, shape_pytree=shape_pytree)
+y = affine.transform({"mean": jnp.ones(2), "std": jnp.zeros(1)})
+
+PytreeNormal = make_pytree_distribution(Normal, param_names=("loc", "scale"))
+dist = PytreeNormal(loc=loc, scale=scale, shape_pytree=shape_pytree)
+sample = dist.sample(jr.key(0), sample_shape=(3,))
+```
+
 The package currently includes:
 - Many simple bijections and distributions, implemented as [Equinox](https://arxiv.org/abs/2111.00254) modules.
 - `coupling_flow` ([Dinh et al., 2017](https://arxiv.org/abs/1605.08803)) and `masked_autoregressive_flow` ([Kingma et al., 2016](https://arxiv.org/abs/1606.04934), [Papamakarios et al., 2017](https://arxiv.org/abs/1705.07057v4)) normalizing flow architectures.

@@ -21,14 +21,10 @@ from jaxtyping import Array, ArrayLike, PRNGKeyArray, Shaped
 from paramax import AbstractUnwrappable, Parameterize, non_trainable, unwrap
 from paramax.utils import inv_softplus
 
-from flowjax.bijections import (
-    AbstractBijection,
-    Affine,
-    Chain,
-    Exp,
-    Scale,
-    TriangularAffine,
-)
+from flowjax.bijections.affine import Affine, Scale, TriangularAffine
+from flowjax.bijections.bijection import AbstractBijection
+from flowjax.bijections.chain import Chain
+from flowjax.bijections.exp import Exp
 from flowjax.utils import (
     _get_ufunc_signature,
     arraylike_to_array,
@@ -822,3 +818,20 @@ class Beta(AbstractDistribution):
 
     def _log_prob(self, x, condition=None):
         return jstats.beta.logpdf(x, self.alpha, self.beta).sum()
+
+
+def _enable_pytree_distributions(make_pytree_distribution):
+    global Normal, LogNormal, Uniform, Gumbel, Cauchy, Laplace, Logistic
+    global StudentT, Exponential, Gamma, Beta
+
+    Normal = make_pytree_distribution(Normal, param_names=("loc", "scale"))
+    LogNormal = make_pytree_distribution(LogNormal, param_names=("loc", "scale"))
+    Uniform = make_pytree_distribution(Uniform, param_names=("minval", "maxval"))
+    Gumbel = make_pytree_distribution(Gumbel, param_names=("loc", "scale"))
+    Cauchy = make_pytree_distribution(Cauchy, param_names=("loc", "scale"))
+    Laplace = make_pytree_distribution(Laplace, param_names=("loc", "scale"))
+    Logistic = make_pytree_distribution(Logistic, param_names=("loc", "scale"))
+    StudentT = make_pytree_distribution(StudentT, param_names=("df", "loc", "scale"))
+    Exponential = make_pytree_distribution(Exponential, param_names=("rate",))
+    Gamma = make_pytree_distribution(Gamma, param_names=("concentration", "scale"))
+    Beta = make_pytree_distribution(Beta, param_names=("alpha", "beta"))

@@ -9,6 +9,7 @@ from .coupling import Coupling
 from .exp import Exp
 from .jax_transforms import Scan, Vmap
 from .masked_autoregressive import MaskedAutoregressive
+from .normal_cdf import NormalCDF
 from .orthogonal import DiscreteCosine, Householder
 from .planar import Planar
 from .power import Power
@@ -27,6 +28,55 @@ from .utils import (
     Reshape,
     Sandwich,
 )
+
+def _enable_pytree_bijections(make_pytree_bijection):
+    global Affine, Loc, Scale, TriangularAffine, NormalCDF
+    global AdditiveCondition, BlockAutoregressiveNetwork, Chain, Concatenate, Stack
+    global Coupling, Exp, Scan, Vmap, MaskedAutoregressive
+    global DiscreteCosine, Householder, Planar, Power, RationalQuadraticSpline
+    global Sigmoid, SoftPlus, LeakyTanh, Tanh
+    global EmbedCondition, Flip, Identity, Indexed, Invert
+    global NumericalInverse, Permute, Reshape, Sandwich
+
+    Affine = make_pytree_bijection(Affine, param_names=("loc", "scale"))
+    Loc = make_pytree_bijection(Loc, param_names=("loc",))
+    Scale = make_pytree_bijection(Scale, param_names=("scale",))
+    TriangularAffine = make_pytree_bijection(
+        TriangularAffine, param_names=("loc", "triangular")
+    )
+    NormalCDF = make_pytree_bijection(NormalCDF, param_names=("loc", "scale"))
+    AdditiveCondition = make_pytree_bijection(AdditiveCondition, param_names=())
+    BlockAutoregressiveNetwork = make_pytree_bijection(
+        BlockAutoregressiveNetwork, param_names=()
+    )
+    Chain = make_pytree_bijection(Chain, param_names=())
+    Concatenate = make_pytree_bijection(Concatenate, param_names=())
+    Stack = make_pytree_bijection(Stack, param_names=())
+    Coupling = make_pytree_bijection(Coupling, param_names=())
+    Exp = make_pytree_bijection(Exp, param_names=())
+    Scan = make_pytree_bijection(Scan, param_names=())
+    Vmap = make_pytree_bijection(Vmap, param_names=())
+    MaskedAutoregressive = make_pytree_bijection(MaskedAutoregressive, param_names=())
+    DiscreteCosine = make_pytree_bijection(DiscreteCosine, param_names=())
+    Householder = make_pytree_bijection(Householder, param_names=())
+    Planar = make_pytree_bijection(Planar, param_names=())
+    Power = make_pytree_bijection(Power, param_names=())
+    RationalQuadraticSpline = make_pytree_bijection(
+        RationalQuadraticSpline, param_names=()
+    )
+    Sigmoid = make_pytree_bijection(Sigmoid, param_names=())
+    SoftPlus = make_pytree_bijection(SoftPlus, param_names=())
+    LeakyTanh = make_pytree_bijection(LeakyTanh, param_names=())
+    Tanh = make_pytree_bijection(Tanh, param_names=())
+    EmbedCondition = make_pytree_bijection(EmbedCondition, param_names=())
+    Flip = make_pytree_bijection(Flip, param_names=())
+    Identity = make_pytree_bijection(Identity, param_names=())
+    Indexed = make_pytree_bijection(Indexed, param_names=())
+    Invert = make_pytree_bijection(Invert, param_names=())
+    NumericalInverse = make_pytree_bijection(NumericalInverse, param_names=())
+    Permute = make_pytree_bijection(Permute, param_names=())
+    Reshape = make_pytree_bijection(Reshape, param_names=())
+    Sandwich = make_pytree_bijection(Sandwich, param_names=())
 
 __all__ = [
     "AdditiveCondition",
@@ -50,6 +100,7 @@ __all__ = [
     "Permute",
     "Power",
     "Planar",
+    "NormalCDF",
     "RationalQuadraticSpline",
     "Reshape",
     "Sandwich",
