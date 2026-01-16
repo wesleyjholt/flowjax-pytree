@@ -40,9 +40,13 @@ from flowjax.bijections import (
     Stack,
     Tanh,
     TriangularAffine,
+    UniformToDistribution,
+    UniformToExponential,
+    UniformToNormal,
     Vmap,
 )
 from flowjax.bijections.planar import _UnconditionalPlanar
+from flowjax.distributions import Exponential, Normal
 from flowjax.root_finding import bisection_search, root_finder_to_inverter
 
 DIM = 3
@@ -292,6 +296,30 @@ def test_transform_inverse_and_log_dets(constructor):
 
     except NotImplementedError:
         pass
+
+
+def test_uniform_to_distribution_factory_normal():
+    bijection = UniformToNormal(loc=0.3, scale=1.2)
+    dist = Normal(0.3, 1.2)
+    x = jnp.array(0.2)
+    y, logdet = bijection.transform_and_log_det(x)
+    assert y == pytest.approx(dist.icdf(x))
+    assert logdet == pytest.approx(-jnp.sum(dist.log_prob(y)))
+    x_reconstructed, logdetinv = bijection.inverse_and_log_det(y)
+    assert x_reconstructed == pytest.approx(x)
+    assert logdetinv == pytest.approx(-logdet)
+
+
+def test_uniform_to_distribution_factory_exponential():
+    bijection = UniformToExponential(rate=2.0)
+    dist = Exponential(2.0)
+    x = jnp.array(0.7)
+    y, logdet = bijection.transform_and_log_det(x)
+    assert y == pytest.approx(dist.icdf(x))
+    assert logdet == pytest.approx(-jnp.sum(dist.log_prob(y)))
+    x_reconstructed, logdetinv = bijection.inverse_and_log_det(y)
+    assert x_reconstructed == pytest.approx(x)
+    assert logdetinv == pytest.approx(-logdet)
 
 
 class _TestBijection(AbstractBijection):

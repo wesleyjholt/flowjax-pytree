@@ -17,6 +17,21 @@ from .rational_quadratic_spline import RationalQuadraticSpline
 from .sigmoid import Sigmoid
 from .softplus import SoftPlus
 from .tanh import LeakyTanh, Tanh
+from .uniform_to_distribution import (
+    UniformToBeta,
+    UniformToCauchy,
+    UniformToDistribution,
+    UniformToExponential,
+    UniformToGamma,
+    UniformToGumbel,
+    UniformToLaplace,
+    UniformToLogNormal,
+    UniformToLogistic,
+    UniformToNormal,
+    UniformToStandardNormal,
+    UniformToStudentT,
+    UniformToUniform,
+)
 from .utils import (
     EmbedCondition,
     Flip,
@@ -36,7 +51,10 @@ def _enable_pytree_bijections(make_pytree_bijection):
     global DiscreteCosine, Householder, Planar, Power, RationalQuadraticSpline
     global Sigmoid, SoftPlus, LeakyTanh, Tanh
     global EmbedCondition, Flip, Identity, Indexed, Invert
-    global NumericalInverse, Permute, Reshape, Sandwich
+    global NumericalInverse, Permute, Reshape, Sandwich, UniformToDistribution
+    global UniformToBeta, UniformToCauchy, UniformToExponential, UniformToGamma
+    global UniformToGumbel, UniformToLaplace, UniformToLogNormal, UniformToLogistic
+    global UniformToNormal, UniformToStandardNormal, UniformToStudentT, UniformToUniform
 
     Affine = make_pytree_bijection(Affine, param_names=("loc", "scale"))
     Loc = make_pytree_bijection(Loc, param_names=("loc",))
@@ -77,6 +95,22 @@ def _enable_pytree_bijections(make_pytree_bijection):
     Permute = make_pytree_bijection(Permute, param_names=())
     Reshape = make_pytree_bijection(Reshape, param_names=())
     Sandwich = make_pytree_bijection(Sandwich, param_names=())
+    UniformToDistribution = make_pytree_bijection(
+        UniformToDistribution,
+        param_names=(),
+    )
+    UniformToStandardNormal = make_pytree_bijection(UniformToStandardNormal, param_names=())
+    UniformToNormal = make_pytree_bijection(UniformToNormal, param_names=())
+    UniformToLogNormal = make_pytree_bijection(UniformToLogNormal, param_names=())
+    UniformToUniform = make_pytree_bijection(UniformToUniform, param_names=())
+    UniformToGumbel = make_pytree_bijection(UniformToGumbel, param_names=())
+    UniformToCauchy = make_pytree_bijection(UniformToCauchy, param_names=())
+    UniformToStudentT = make_pytree_bijection(UniformToStudentT, param_names=())
+    UniformToLaplace = make_pytree_bijection(UniformToLaplace, param_names=())
+    UniformToExponential = make_pytree_bijection(UniformToExponential, param_names=())
+    UniformToLogistic = make_pytree_bijection(UniformToLogistic, param_names=())
+    UniformToGamma = make_pytree_bijection(UniformToGamma, param_names=())
+    UniformToBeta = make_pytree_bijection(UniformToBeta, param_names=())
 
 __all__ = [
     "AdditiveCondition",
@@ -111,6 +145,19 @@ __all__ = [
     "Stack",
     "Tanh",
     "TriangularAffine",
+    "UniformToDistribution",
+    "UniformToStandardNormal",
+    "UniformToNormal",
+    "UniformToLogNormal",
+    "UniformToUniform",
+    "UniformToGumbel",
+    "UniformToCauchy",
+    "UniformToStudentT",
+    "UniformToLaplace",
+    "UniformToExponential",
+    "UniformToLogistic",
+    "UniformToGamma",
+    "UniformToBeta",
     "Vmap",
     "NumericalInverse",
 ]

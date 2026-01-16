@@ -6,6 +6,7 @@ import equinox as eqx
 import jax.numpy as jnp
 import jax.random as jr
 import numpy as np
+import numpyro.distributions as ndist
 import pytest
 from jax.scipy.stats import multivariate_normal
 
@@ -29,12 +30,15 @@ from flowjax.distributions import (
     Uniform,
     VmapMixture,
     _StandardCauchy,
+    _StandardExponential,
+    _StandardGamma,
     _StandardGumbel,
     _StandardLaplace,
     _StandardLogistic,
     _StandardStudentT,
     _StandardUniform,
 )
+from flowjax.pytree import PytreeDistribution
 
 # This sets up a number of constructors shape -> instance for testing
 # the generic API of Distribution classes.
@@ -71,6 +75,24 @@ _test_distributions = [pytest.param(v, id=k) for k, v in _test_distributions.ite
 _test_shapes = [(), (2,), (2, 3)]
 
 
+def _assert_matches_numpyro(
+    method: str,
+    flow_dist: AbstractDistribution,
+    numpyro_dist: ndist.Distribution,
+    value,
+):
+    numpyro_method = getattr(numpyro_dist, method)
+    flow_method = getattr(flow_dist, method)
+    try:
+        expected = numpyro_method(value)
+    except (ImportError, NotImplementedError) as exc:
+        with pytest.raises(type(exc)):
+            flow_method(value)
+        return
+    actual = flow_method(value)
+    assert actual == pytest.approx(expected)
+
+
 @pytest.mark.parametrize("distribution", _test_distributions)
 @pytest.mark.parametrize("shape", _test_shapes)
 def test_sample(distribution, shape):
@@ -100,6 +122,177 @@ def test_log_prob(distribution, shape):
 
     if d.shape == ():
         assert d.log_prob(jnp.array(0)) == d.log_prob(0)
+
+
+_cdf_icdf_cases = [
+    pytest.param(
+        StandardNormal((2,)),
+        ndist.Normal(0.0, 1.0),
+        jnp.array([0.1, -0.5]),
+        jnp.array([0.2, 0.8]),
+        id="StandardNormal",
+    ),
+    pytest.param(
+        Normal(jnp.array([1.0, -1.0]), jnp.array([2.0, 0.5])),
+        ndist.Normal(jnp.array([1.0, -1.0]), jnp.array([2.0, 0.5])),
+        jnp.array([1.2, -0.8]),
+        jnp.array([0.3, 0.7]),
+        id="Normal",
+    ),
+    pytest.param(
+        LogNormal(jnp.array([0.2, -0.1]), jnp.array([0.5, 1.2])),
+        ndist.LogNormal(jnp.array([0.2, -0.1]), jnp.array([0.5, 1.2])),
+        jnp.array([0.8, 2.3]),
+        jnp.array([0.2, 0.9]),
+        id="LogNormal",
+    ),
+    pytest.param(
+        MultivariateNormal(jnp.array([0.2, -0.1]), jnp.array([[1.5, 0.2], [0.2, 1.1]])),
+        ndist.MultivariateNormal(
+            jnp.array([0.2, -0.1]),
+            covariance_matrix=jnp.array([[1.5, 0.2], [0.2, 1.1]]),
+        ),
+        jnp.array([0.1, 0.3]),
+        jnp.array([0.2, 0.8]),
+        id="MultivariateNormal",
+    ),
+    pytest.param(
+        _StandardUniform((2,)),
+        ndist.Uniform(0.0, 1.0),
+        jnp.array([0.2, 0.7]),
+        jnp.array([0.1, 0.9]),
+        id="_StandardUniform",
+    ),
+    pytest.param(
+        Uniform(jnp.array([0.0, -1.0]), jnp.array([1.0, 2.0])),
+        ndist.Uniform(jnp.array([0.0, -1.0]), jnp.array([1.0, 2.0])),
+        jnp.array([0.3, 0.5]),
+        jnp.array([0.2, 0.8]),
+        id="Uniform",
+    ),
+    pytest.param(
+        _StandardGumbel((2,)),
+        ndist.Gumbel(0.0, 1.0),
+        jnp.array([0.1, -0.3]),
+        jnp.array([0.2, 0.7]),
+        id="_StandardGumbel",
+    ),
+    pytest.param(
+        Gumbel(jnp.array([1.0, -0.5]), jnp.array([1.5, 0.7])),
+        ndist.Gumbel(jnp.array([1.0, -0.5]), jnp.array([1.5, 0.7])),
+        jnp.array([1.2, 0.1]),
+        jnp.array([0.2, 0.8]),
+        id="Gumbel",
+    ),
+    pytest.param(
+        _StandardCauchy((2,)),
+        ndist.Cauchy(0.0, 1.0),
+        jnp.array([-1.2, 0.4]),
+        jnp.array([0.3, 0.7]),
+        id="_StandardCauchy",
+    ),
+    pytest.param(
+        Cauchy(jnp.array([0.5, -1.5]), jnp.array([2.0, 0.3])),
+        ndist.Cauchy(jnp.array([0.5, -1.5]), jnp.array([2.0, 0.3])),
+        jnp.array([0.3, -1.1]),
+        jnp.array([0.2, 0.6]),
+        id="Cauchy",
+    ),
+    pytest.param(
+        _StandardStudentT(jnp.array([2.0, 5.0])),
+        ndist.StudentT(jnp.array([2.0, 5.0]), 0.0, 1.0),
+        jnp.array([0.1, -0.8]),
+        jnp.array([0.2, 0.7]),
+        id="_StandardStudentT",
+    ),
+    pytest.param(
+        StudentT(
+            jnp.array([3.0, 8.0]),
+            jnp.array([0.2, -0.3]),
+            jnp.array([1.1, 0.6]),
+        ),
+        ndist.StudentT(
+            jnp.array([3.0, 8.0]),
+            jnp.array([0.2, -0.3]),
+            jnp.array([1.1, 0.6]),
+        ),
+        jnp.array([0.0, 0.5]),
+        jnp.array([0.2, 0.7]),
+        id="StudentT",
+    ),
+    pytest.param(
+        _StandardLaplace((2,)),
+        ndist.Laplace(0.0, 1.0),
+        jnp.array([-0.4, 0.6]),
+        jnp.array([0.2, 0.8]),
+        id="_StandardLaplace",
+    ),
+    pytest.param(
+        Laplace(jnp.array([0.3, -0.5]), jnp.array([1.5, 0.7])),
+        ndist.Laplace(jnp.array([0.3, -0.5]), jnp.array([1.5, 0.7])),
+        jnp.array([0.5, -0.1]),
+        jnp.array([0.2, 0.7]),
+        id="Laplace",
+    ),
+    pytest.param(
+        _StandardExponential((2,)),
+        ndist.Exponential(1.0),
+        jnp.array([0.1, 1.2]),
+        jnp.array([0.2, 0.7]),
+        id="_StandardExponential",
+    ),
+    pytest.param(
+        Exponential(jnp.array([2.0, 0.5])),
+        ndist.Exponential(jnp.array([2.0, 0.5])),
+        jnp.array([0.2, 1.5]),
+        jnp.array([0.2, 0.8]),
+        id="Exponential",
+    ),
+    pytest.param(
+        _StandardLogistic((2,)),
+        ndist.Logistic(0.0, 1.0),
+        jnp.array([-0.2, 0.9]),
+        jnp.array([0.2, 0.8]),
+        id="_StandardLogistic",
+    ),
+    pytest.param(
+        Logistic(jnp.array([0.1, -0.4]), jnp.array([1.2, 0.8])),
+        ndist.Logistic(jnp.array([0.1, -0.4]), jnp.array([1.2, 0.8])),
+        jnp.array([0.2, 0.3]),
+        jnp.array([0.2, 0.7]),
+        id="Logistic",
+    ),
+    pytest.param(
+        _StandardGamma(jnp.array([2.0, 5.0])),
+        ndist.Gamma(jnp.array([2.0, 5.0]), jnp.array([1.0, 1.0])),
+        jnp.array([0.5, 1.2]),
+        jnp.array([0.2, 0.7]),
+        id="_StandardGamma",
+    ),
+    pytest.param(
+        Gamma(jnp.array([2.0, 4.0]), jnp.array([1.5, 0.7])),
+        ndist.Gamma(jnp.array([2.0, 4.0]), jnp.array([1 / 1.5, 1 / 0.7])),
+        jnp.array([0.7, 1.5]),
+        jnp.array([0.2, 0.8]),
+        id="Gamma",
+    ),
+    pytest.param(
+        Beta(jnp.array([2.0, 1.5]), jnp.array([3.0, 2.5])),
+        ndist.Beta(jnp.array([2.0, 1.5]), jnp.array([3.0, 2.5])),
+        jnp.array([0.2, 0.7]),
+        jnp.array([0.3, 0.8]),
+        id="Beta",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "flow_dist,numpyro_dist,x,q",
+    _cdf_icdf_cases,
+)
+def test_cdf_icdf_matches_numpyro(flow_dist, numpyro_dist, x, q):
+    _assert_matches_numpyro("cdf", flow_dist, numpyro_dist, x)
+    _assert_matches_numpyro("icdf", flow_dist, numpyro_dist, q)
 
 
 def test_uniform_params():
@@ -213,8 +406,14 @@ def test_transformed_merge_transforms():
     nested = Transformed(Normal(jnp.ones(shape)), Exp(shape))
     unnested = nested.merge_transforms()
 
-    assert isinstance(nested.base_dist, AbstractTransformed)
-    assert not isinstance(unnested.base_dist, AbstractTransformed)
+    if isinstance(nested.base_dist, PytreeDistribution):
+        assert isinstance(nested.base_dist.dist, AbstractTransformed)
+    else:
+        assert isinstance(nested.base_dist, AbstractTransformed)
+    if isinstance(unnested.base_dist, PytreeDistribution):
+        assert not isinstance(unnested.base_dist.dist, AbstractTransformed)
+    else:
+        assert not isinstance(unnested.base_dist, AbstractTransformed)
 
     key = jr.key(0)
     sample = unnested.sample(key)

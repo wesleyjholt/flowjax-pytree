@@ -1,5 +1,6 @@
 """Distributions from flowjax.distributions."""
 
+import importlib
 import inspect
 from abc import abstractmethod
 from collections.abc import Callable
@@ -30,6 +31,18 @@ from flowjax.utils import (
     arraylike_to_array,
     merge_cond_shapes,
 )
+
+
+def _get_numpyro_distributions():
+    try:
+        numpyro = importlib.import_module("numpyro")
+    except ImportError as e:
+        e.add_note(
+            "Note, in order to use cdf or icdf methods, numpyro must be installed. "
+            "See https://num.pyro.ai/en/latest/getting_started.html#installation",
+        )
+        raise
+    return numpyro.distributions
 
 
 class AbstractDistribution(eqx.Module):
@@ -291,15 +304,34 @@ class AbstractTransformed(AbstractDistribution):
         :class:`AbstractTransformed` distributions such that the returned distribution
         has a base distribution that is not an :class:`AbstractTransformed` instance.
         """
-        if not isinstance(self.base_dist, AbstractTransformed):
-            return self
         base_dist = self.base_dist
+        shape_pytree = None
+        pytree_names = None
+        try:
+            from flowjax.pytree import PytreeDistribution
+        except ImportError:
+            PytreeDistribution = None
+        if PytreeDistribution is not None and isinstance(base_dist, PytreeDistribution):
+            shape_pytree = base_dist.shape_pytree
+            pytree_names = base_dist.pytree_names
+            base_dist = base_dist.dist
+        if not isinstance(base_dist, AbstractTransformed):
+            return self
         bijections = [self.bijection]
         while isinstance(base_dist, AbstractTransformed):
             bijections.append(base_dist.bijection)
             base_dist = base_dist.base_dist
         bijection = Chain(list(reversed(bijections))).merge_chains()
-        return Transformed(base_dist, bijection)
+        merged = Transformed(base_dist, bijection)
+        if PytreeDistribution is not None and (
+            shape_pytree is not None or pytree_names is not None
+        ):
+            return PytreeDistribution(
+                merged,
+                shape_pytree=shape_pytree,
+                pytree_names=pytree_names,
+            )
+        return merged
 
     @property
     def shape(self) -> tuple[int, ...]:
@@ -379,6 +411,16 @@ class StandardNormal(AbstractDistribution):
     def _sample(self, key, condition=None):
         return jr.normal(key, self.shape)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Normal(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Normal(0.0, 1.0).icdf(q)
+
 
 class Normal(AbstractLocScaleDistribution):
     """An independent Normal distribution with mean and std for each dimension.
@@ -399,6 +441,16 @@ class Normal(AbstractLocScaleDistribution):
         )
         self.bijection = Affine(loc=loc, scale=scale)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Normal(self.loc, self.scale).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Normal(self.loc, self.scale).icdf(q)
+
 
 class LogNormal(AbstractTransformed):
     """Log normal distribution.
@@ -416,6 +468,24 @@ class LogNormal(AbstractTransformed):
     def __init__(self, loc: ArrayLike = 0, scale: ArrayLike = 1):
         self.base_dist = Normal(loc, scale)
         self.bijection = Exp(self.base_dist.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().LogNormal(
+            self.base_dist.loc,
+            self.base_dist.scale,
+        )
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().LogNormal(
+            self.base_dist.loc,
+            self.base_dist.scale,
+        )
+        return dist.icdf(q)
 
 
 class MultivariateNormal(AbstractTransformed):
@@ -452,6 +522,22 @@ class MultivariateNormal(AbstractTransformed):
         cholesky = unwrap(self.bijection.triangular)
         return cholesky @ cholesky.T
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().MultivariateNormal(
+            self.loc,
+            covariance_matrix=self.covariance,
+        ).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().MultivariateNormal(
+            self.loc,
+            covariance_matrix=self.covariance,
+        ).icdf(q)
+
 
 class _StandardUniform(AbstractDistribution):
     r"""Standard Uniform distribution."""
@@ -464,6 +550,16 @@ class _StandardUniform(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.uniform(key, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Uniform(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Uniform(0.0, 1.0).icdf(q)
 
 
 class Uniform(AbstractLocScaleDistribution):
@@ -498,6 +594,16 @@ class Uniform(AbstractLocScaleDistribution):
         unwrapped = unwrap(self)
         return unwrapped.loc + unwrapped.scale
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Uniform(self.minval, self.maxval).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Uniform(self.minval, self.maxval).icdf(q)
+
 
 class _StandardGumbel(AbstractDistribution):
     """Standard gumbel distribution."""
@@ -510,6 +616,16 @@ class _StandardGumbel(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.gumbel(key, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Gumbel(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Gumbel(0.0, 1.0).icdf(q)
 
 
 class Gumbel(AbstractLocScaleDistribution):
@@ -531,6 +647,16 @@ class Gumbel(AbstractLocScaleDistribution):
         )
         self.bijection = Affine(loc, scale)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Gumbel(self.loc, self.scale).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Gumbel(self.loc, self.scale).icdf(q)
+
 
 class _StandardCauchy(AbstractDistribution):
     """Implements standard cauchy distribution (loc=0, scale=1)."""
@@ -543,6 +669,16 @@ class _StandardCauchy(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.cauchy(key, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Cauchy(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Cauchy(0.0, 1.0).icdf(q)
 
 
 class Cauchy(AbstractLocScaleDistribution):
@@ -564,6 +700,16 @@ class Cauchy(AbstractLocScaleDistribution):
         )
         self.bijection = Affine(loc, scale)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Cauchy(self.loc, self.scale).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Cauchy(self.loc, self.scale).icdf(q)
+
 
 class _StandardStudentT(AbstractDistribution):
     """Implements student T distribution with specified degrees of freedom."""
@@ -583,6 +729,18 @@ class _StandardStudentT(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.t(key, df=self.df, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().StudentT(unwrap(self.df), 0.0, 1.0)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().StudentT(unwrap(self.df), 0.0, 1.0)
+        return dist.icdf(q)
 
 
 class StudentT(AbstractLocScaleDistribution):
@@ -609,6 +767,18 @@ class StudentT(AbstractLocScaleDistribution):
         """The degrees of freedom of the distribution."""
         return unwrap(self.base_dist.df)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().StudentT(self.df, self.loc, self.scale)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().StudentT(self.df, self.loc, self.scale)
+        return dist.icdf(q)
+
 
 class _StandardLaplace(AbstractDistribution):
     """Implements standard laplace distribution (loc=0, scale=1)."""
@@ -621,6 +791,16 @@ class _StandardLaplace(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.laplace(key, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Laplace(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Laplace(0.0, 1.0).icdf(q)
 
 
 class Laplace(AbstractLocScaleDistribution):
@@ -641,6 +821,18 @@ class Laplace(AbstractLocScaleDistribution):
         self.base_dist = _StandardLaplace(shape)
         self.bijection = Affine(loc, scale)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().Laplace(self.loc, self.scale)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().Laplace(self.loc, self.scale)
+        return dist.icdf(q)
+
 
 class _StandardExponential(AbstractDistribution):
     shape: tuple[int, ...] = ()
@@ -651,6 +843,16 @@ class _StandardExponential(AbstractDistribution):
 
     def _sample(self, key, condition=None):
         return jr.exponential(key, shape=self.shape)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Exponential(1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Exponential(1.0).icdf(q)
 
 
 class Exponential(AbstractTransformed):
@@ -671,6 +873,18 @@ class Exponential(AbstractTransformed):
     def rate(self):
         return 1 / unwrap(self.bijection.scale)
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().Exponential(self.rate)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().Exponential(self.rate)
+        return dist.icdf(q)
+
 
 class _StandardLogistic(AbstractDistribution):
     shape: tuple[int, ...] = ()
@@ -681,6 +895,16 @@ class _StandardLogistic(AbstractDistribution):
 
     def _log_prob(self, x, condition=None):
         return jstats.logistic.logpdf(x).sum()
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        return _get_numpyro_distributions().Logistic(0.0, 1.0).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        return _get_numpyro_distributions().Logistic(0.0, 1.0).icdf(q)
 
 
 class Logistic(AbstractLocScaleDistribution):
@@ -701,6 +925,18 @@ class Logistic(AbstractLocScaleDistribution):
             shape=jnp.broadcast_shapes(jnp.shape(loc), jnp.shape(scale)),
         )
         self.bijection = Affine(loc=loc, scale=scale)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        dist = _get_numpyro_distributions().Logistic(self.loc, self.scale)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        dist = _get_numpyro_distributions().Logistic(self.loc, self.scale)
+        return dist.icdf(q)
 
 
 class VmapMixture(AbstractDistribution):
@@ -773,6 +1009,20 @@ class _StandardGamma(AbstractDistribution):
     def _log_prob(self, x, condition=None):
         return jstats.gamma.logpdf(x, self.concentration).sum()
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        concentration = unwrap(self.concentration)
+        dist = _get_numpyro_distributions().Gamma(concentration, 1.0)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        concentration = unwrap(self.concentration)
+        dist = _get_numpyro_distributions().Gamma(concentration, 1.0)
+        return dist.icdf(q)
+
 
 class Gamma(AbstractTransformed):
     """Gamma distribution.
@@ -789,6 +1039,22 @@ class Gamma(AbstractTransformed):
         concentration, scale = jnp.broadcast_arrays(concentration, scale)
         self.base_dist = _StandardGamma(concentration)
         self.bijection = Scale(scale)
+
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        concentration = unwrap(self.base_dist.concentration)
+        rate = 1 / unwrap(self.bijection.scale)
+        dist = _get_numpyro_distributions().Gamma(concentration, rate)
+        return dist.cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        concentration = unwrap(self.base_dist.concentration)
+        rate = 1 / unwrap(self.bijection.scale)
+        dist = _get_numpyro_distributions().Gamma(concentration, rate)
+        return dist.icdf(q)
 
 
 class Beta(AbstractDistribution):
@@ -819,6 +1085,19 @@ class Beta(AbstractDistribution):
     def _log_prob(self, x, condition=None):
         return jstats.beta.logpdf(x, self.alpha, self.beta).sum()
 
+    def cdf(self, x: ArrayLike) -> Array:
+        """Evaluate the cumulative distribution function."""
+        x = arraylike_to_array(x, err_name="x", dtype=float)
+        alpha = unwrap(self.alpha)
+        beta = unwrap(self.beta)
+        return _get_numpyro_distributions().Beta(alpha, beta).cdf(x)
+
+    def icdf(self, q: ArrayLike) -> Array:
+        """Evaluate the inverse cumulative distribution function."""
+        q = arraylike_to_array(q, err_name="q", dtype=float)
+        alpha = unwrap(self.alpha)
+        beta = unwrap(self.beta)
+        return _get_numpyro_distributions().Beta(alpha, beta).icdf(q)
 
 def _enable_pytree_distributions(make_pytree_distribution):
     global Normal, LogNormal, Uniform, Gumbel, Cauchy, Laplace, Logistic

@@ -261,7 +261,10 @@ class _PytreeBijectionMixin(AbstractBijection):
                 if name[1:] in store:
                     return store[name[1:]]
             return object.__getattribute__(self, name)
-        if not object.__getattribute__(self, "_pytree_param_ready"):
+        ready = object.__getattribute__(self, "_pytree_param_ready")
+        if not isinstance(ready, bool):
+            return object.__getattribute__(self, name)
+        if not ready:
             return object.__getattribute__(self, name)
         param_names = object.__getattribute__(self, "_param_names")()
         if name in param_names:
@@ -431,6 +434,43 @@ class PytreeDistribution(AbstractDistribution):
                 lambda leaf: self.dist.log_prob(leaf, condition), x
             )
         return self.dist.log_prob(x, condition)
+
+    def cdf(self, x: Any) -> Any:
+        """Evaluate the cumulative distribution function."""
+        if self.shape_pytree is not None and not hasattr(x, "shape"):
+            try:
+                flat = self._event_to_array(x)
+            except (TypeError, ValueError, KeyError):
+                return jax.tree_util.tree_map(
+                    lambda leaf: self.cdf(leaf),
+                    x,
+                    is_leaf=self._is_event_pytree,
+                )
+            else:
+                return self.dist.cdf(flat)
+        if not hasattr(x, "shape"):
+            return jax.tree_util.tree_map(lambda leaf: self.dist.cdf(leaf), x)
+        return self.dist.cdf(x)
+
+    def icdf(self, q: Any) -> Any:
+        """Evaluate the inverse cumulative distribution function."""
+        if self.shape_pytree is not None and not hasattr(q, "shape"):
+            try:
+                flat = self._event_to_array(q)
+            except (TypeError, ValueError, KeyError):
+                return jax.tree_util.tree_map(
+                    lambda leaf: self.icdf(leaf),
+                    q,
+                    is_leaf=self._is_event_pytree,
+                )
+            else:
+                return self.dist.icdf(flat)
+        if not hasattr(q, "shape"):
+            return jax.tree_util.tree_map(lambda leaf: self.dist.icdf(leaf), q)
+        return self.dist.icdf(q)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.dist, name)
 
     def _is_event_pytree(self, value: Any) -> bool:
         if self.shape_pytree is None or hasattr(value, "shape"):
