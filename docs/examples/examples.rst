@@ -8,3 +8,4 @@
    variational_inference
    constrained
    snpe
+   utilities

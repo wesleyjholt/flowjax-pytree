@@ -201,6 +201,55 @@ case, keeping the distribution and bijection definitions simpler, and avoiding t
 bookkeeping associated with tracking batch shapes. For more on filtered transformations,
 refer to the `Equinox documentation <https://docs.kidger.site/equinox/>`_.
 
+CDF and inverse CDF
+====================
+
+Many FlowJAX distributions expose ``cdf`` and ``icdf`` methods by delegating to
+NumPyro's implementations (NumPyro must be installed). For example:
+
+.. doctest::
+
+   >>> from flowjax.distributions import Normal
+   >>> normal = Normal(loc=1.0, scale=2.0)
+   >>> normal.cdf(1.0)
+   Array(0.5, dtype=float32)
+   >>> normal.icdf(0.5)
+   Array(1., dtype=float32)
+
+Uniform-to-distribution bijections
+===================================
+
+You can build inverse-CDF bijections using ``UniformTo...`` helpers:
+
+.. doctest::
+
+   >>> import jax.numpy as jnp
+   >>> from flowjax.bijections import UniformToNormal
+   >>> bijection = UniformToNormal(loc=0.0, scale=1.0)
+   >>> u = jnp.array(0.2)
+   >>> x = bijection.transform(u)
+   >>> u_recovered = bijection.inverse(x)
+
+PyTree-compatible parameters
+=============================
+
+FlowJAX can wrap distributions and bijections so their parameters are provided as
+PyTrees. This is useful when you want structured parameters but still work with
+flat array event shapes.
+
+.. doctest::
+
+   >>> import jax.numpy as jnp
+   >>> from flowjax.distributions import Normal
+   >>> from flowjax.pytree import make_pytree_distribution
+   >>> PyTreeNormal = make_pytree_distribution(Normal, param_names=("loc", "scale"))
+   >>> dist = PyTreeNormal(
+   ...     loc={"a": 0.0, "b": 1.0},
+   ...     scale={"a": 1.0, "b": 2.0},
+   ... )
+   >>> dist.shape
+   (2,)
+
 Notes on optimizing FlowJAX modules
 ====================================
 
