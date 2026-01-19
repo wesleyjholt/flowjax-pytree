@@ -571,11 +571,23 @@ def make_pytree_distribution(
 
     class PytreeWrappedDistribution(PytreeDistribution):
         def __init__(self, *args, shape_pytree=None, pytree_names=None, **kwargs):
+            def _is_scalar_param(value: Any) -> bool:
+                if isinstance(value, (list, tuple, dict)):
+                    return False
+                if hasattr(value, "shape"):
+                    return jnp.shape(value) == ()
+                return True
+
             params = dict(kwargs)
             inferred_shape_pytree = shape_pytree
             for name in param_names:
-                if name in params and not hasattr(params[name], "shape"):
-                    inferred = shape_pytree_from_value(params[name])
+                if name not in params:
+                    continue
+                value = params[name]
+                if inferred_shape_pytree is None and _is_scalar_param(value):
+                    continue
+                if not hasattr(value, "shape"):
+                    inferred = shape_pytree_from_value(value)
                     if inferred_shape_pytree is None:
                         inferred_shape_pytree = inferred
                     elif inferred_shape_pytree != inferred:
@@ -584,7 +596,7 @@ def make_pytree_distribution(
                             f"{dist_cls.__name__}."
                         )
                     params[name] = pytree_to_array(
-                        params[name],
+                        value,
                         shape_pytree=inferred_shape_pytree,
                         pytree_names=pytree_names,
                     )
