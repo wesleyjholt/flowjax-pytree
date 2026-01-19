@@ -26,6 +26,9 @@ from flowjax.bijections import (
     LeakyTanh,
     Loc,
     MaskedAutoregressive,
+    NormalCDF,
+    NormalToDistribution,
+    NormalToNormal,
     NumericalInverse,
     Permute,
     Planar,
@@ -317,6 +320,47 @@ def test_uniform_to_distribution_factory_exponential():
     y, logdet = bijection.transform_and_log_det(x)
     assert y == pytest.approx(dist.icdf(x))
     assert logdet == pytest.approx(-jnp.sum(dist.log_prob(y)))
+    x_reconstructed, logdetinv = bijection.inverse_and_log_det(y)
+    assert x_reconstructed == pytest.approx(x)
+    assert logdetinv == pytest.approx(-logdet)
+
+
+def test_normal_to_distribution_factory_normal():
+    bijection = NormalToNormal(
+        normal_loc=0.1,
+        normal_scale=1.5,
+        loc=0.3,
+        scale=1.2,
+    )
+    dist = Normal(0.3, 1.2)
+    normal_cdf = NormalCDF(loc=0.1, scale=1.5)
+    x = jnp.array(0.2)
+    y, logdet = bijection.transform_and_log_det(x)
+    u, logdet_normal = normal_cdf.transform_and_log_det(x)
+    expected_y = dist.icdf(u)
+    expected_logdet = logdet_normal - jnp.sum(dist.log_prob(expected_y))
+    assert y == pytest.approx(expected_y)
+    assert logdet == pytest.approx(expected_logdet)
+    x_reconstructed, logdetinv = bijection.inverse_and_log_det(y)
+    assert x_reconstructed == pytest.approx(x)
+    assert logdetinv == pytest.approx(-logdet)
+
+
+def test_normal_to_distribution_factory_exponential():
+    bijection = NormalToDistribution[Exponential](
+        normal_loc=0.0,
+        normal_scale=1.0,
+        rate=2.0,
+    )
+    dist = Exponential(2.0)
+    normal_cdf = NormalCDF(loc=0.0, scale=1.0)
+    x = jnp.array(-0.3)
+    y, logdet = bijection.transform_and_log_det(x)
+    u, logdet_normal = normal_cdf.transform_and_log_det(x)
+    expected_y = dist.icdf(u)
+    expected_logdet = logdet_normal - jnp.sum(dist.log_prob(expected_y))
+    assert y == pytest.approx(expected_y)
+    assert logdet == pytest.approx(expected_logdet)
     x_reconstructed, logdetinv = bijection.inverse_and_log_det(y)
     assert x_reconstructed == pytest.approx(x)
     assert logdetinv == pytest.approx(-logdet)

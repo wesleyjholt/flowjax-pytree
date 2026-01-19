@@ -17,7 +17,20 @@ from .rational_quadratic_spline import RationalQuadraticSpline
 from .sigmoid import Sigmoid
 from .softplus import SoftPlus
 from .tanh import LeakyTanh, Tanh
-from .uniform_to_distribution import (
+from .dist_to_dist import (
+    NormalToBeta,
+    NormalToCauchy,
+    NormalToDistribution,
+    NormalToExponential,
+    NormalToGamma,
+    NormalToGumbel,
+    NormalToLaplace,
+    NormalToLogNormal,
+    NormalToLogistic,
+    NormalToNormal,
+    NormalToStandardNormal,
+    NormalToStudentT,
+    NormalToUniform,
     UniformToBeta,
     UniformToCauchy,
     UniformToDistribution,
@@ -51,10 +64,14 @@ def _enable_pytree_bijections(make_pytree_bijection):
     global DiscreteCosine, Householder, Planar, Power, RationalQuadraticSpline
     global Sigmoid, SoftPlus, LeakyTanh, Tanh
     global EmbedCondition, Flip, Identity, Indexed, Invert
-    global NumericalInverse, Permute, Reshape, Sandwich, UniformToDistribution
-    global UniformToBeta, UniformToCauchy, UniformToExponential, UniformToGamma
-    global UniformToGumbel, UniformToLaplace, UniformToLogNormal, UniformToLogistic
-    global UniformToNormal, UniformToStandardNormal, UniformToStudentT, UniformToUniform
+    global NumericalInverse, Permute, Reshape, Sandwich
+    global NormalToDistribution, NormalToBeta, NormalToCauchy, NormalToExponential
+    global NormalToGamma, NormalToGumbel, NormalToLaplace, NormalToLogNormal
+    global NormalToLogistic, NormalToNormal, NormalToStandardNormal, NormalToStudentT
+    global NormalToUniform, UniformToDistribution, UniformToBeta, UniformToCauchy
+    global UniformToExponential, UniformToGamma, UniformToGumbel, UniformToLaplace
+    global UniformToLogNormal, UniformToLogistic, UniformToNormal, UniformToStandardNormal
+    global UniformToStudentT, UniformToUniform
 
     Affine = make_pytree_bijection(Affine, param_names=("loc", "scale"))
     Loc = make_pytree_bijection(Loc, param_names=("loc",))
@@ -95,6 +112,22 @@ def _enable_pytree_bijections(make_pytree_bijection):
     Permute = make_pytree_bijection(Permute, param_names=())
     Reshape = make_pytree_bijection(Reshape, param_names=())
     Sandwich = make_pytree_bijection(Sandwich, param_names=())
+    NormalToDistribution = make_pytree_bijection(
+        NormalToDistribution,
+        param_names=(),
+    )
+    NormalToStandardNormal = make_pytree_bijection(NormalToStandardNormal, param_names=())
+    NormalToNormal = make_pytree_bijection(NormalToNormal, param_names=())
+    NormalToLogNormal = make_pytree_bijection(NormalToLogNormal, param_names=())
+    NormalToUniform = make_pytree_bijection(NormalToUniform, param_names=())
+    NormalToGumbel = make_pytree_bijection(NormalToGumbel, param_names=())
+    NormalToCauchy = make_pytree_bijection(NormalToCauchy, param_names=())
+    NormalToStudentT = make_pytree_bijection(NormalToStudentT, param_names=())
+    NormalToLaplace = make_pytree_bijection(NormalToLaplace, param_names=())
+    NormalToExponential = make_pytree_bijection(NormalToExponential, param_names=())
+    NormalToLogistic = make_pytree_bijection(NormalToLogistic, param_names=())
+    NormalToGamma = make_pytree_bijection(NormalToGamma, param_names=())
+    NormalToBeta = make_pytree_bijection(NormalToBeta, param_names=())
     UniformToDistribution = make_pytree_bijection(
         UniformToDistribution,
         param_names=(),
@@ -135,6 +168,19 @@ __all__ = [
     "Power",
     "Planar",
     "NormalCDF",
+    "NormalToDistribution",
+    "NormalToStandardNormal",
+    "NormalToNormal",
+    "NormalToLogNormal",
+    "NormalToUniform",
+    "NormalToGumbel",
+    "NormalToCauchy",
+    "NormalToStudentT",
+    "NormalToLaplace",
+    "NormalToExponential",
+    "NormalToLogistic",
+    "NormalToGamma",
+    "NormalToBeta",
     "RationalQuadraticSpline",
     "Reshape",
     "Sandwich",
